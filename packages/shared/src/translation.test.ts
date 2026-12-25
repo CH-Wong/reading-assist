@@ -94,4 +94,16 @@ describe('fetchTranslation / DeepSeek request shape', () => {
       fetchTranslation('https://api.deepseek.com', 'sk-test', '你好', 'zh-CN', 'en')
     ).rejects.toMatchObject({ code: 'EMPTY_RESPONSE' } satisfies Partial<TranslationError>);
   });
+
+  it('throws TRUNCATED without retrying when the response hits max_tokens', async () => {
+    const fetchMock = mockFetchOnce(200, {
+      choices: [{ finish_reason: 'length', message: { content: '{"sourceLang":"zh-CN","entr' } }],
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      fetchTranslation('https://api.deepseek.com', 'sk-test', '你好', 'zh-CN', 'en')
+    ).rejects.toMatchObject({ code: 'TRUNCATED' } satisfies Partial<TranslationError>);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
