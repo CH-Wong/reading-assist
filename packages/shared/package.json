@@ -12,7 +12,13 @@
     "./translation": "./src/translation.ts",
     "./ocr": "./src/ocr.ts"
   },
+  "scripts": {
+    "test": "vitest run"
+  },
   "dependencies": {
     "tesseract.js": "^5.1.1"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.9"
   }
 }

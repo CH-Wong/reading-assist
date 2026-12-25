@@ -179,7 +179,7 @@ function isValidResult(obj: any): obj is TranslationResult {
 /**
  * Low-level DeepSeek API call using the OpenAI-compatible chat completions endpoint.
  *
- * Uses deepseek-v4-flash with thinking disabled — without this, the model may
+ * Uses deepseek-flash with thinking disabled — without this, the model may
  * spend max_tokens on reasoning_content and return an empty content field.
  *
  * @param apiBaseUrl - Base URL for the API (e.g. 'https://api.deepseek.com' for
@@ -195,14 +195,14 @@ async function callApi(
 ): Promise<string> {
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl}/v1/chat/completions`, {
+    response = await fetch(`${apiBaseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: 'deepseek-v4-flash',
+        model: 'deepseek-flash',
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
