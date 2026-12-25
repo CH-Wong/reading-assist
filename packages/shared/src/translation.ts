@@ -20,6 +20,7 @@ export type TranslationErrorCode =
   | 'API_ERROR'     // API returned a non-OK status (4xx, 5xx)
   | 'EMPTY_RESPONSE'// API returned 200 but no content
   | 'INVALID_JSON'  // All parse strategies failed
+  | 'TRUNCATED'     // Response hit max_tokens and was cut off
   | 'CANCELLED';    // Aborted by AbortController
 
 export class TranslationError extends Error {
@@ -50,6 +51,8 @@ export class TranslationError extends Error {
         return 'The translation service returned an empty response. Try different text.';
       case 'INVALID_JSON':
         return 'Received an unparseable response. Try again or select different text.';
+      case 'TRUNCATED':
+        return 'The selection is too long for a full dictionary lookup. Try a shorter phrase or sentence.';
       case 'CANCELLED':
         return 'Request cancelled.';
     }
@@ -179,12 +182,18 @@ function isValidResult(obj: any): obj is TranslationResult {
 /**
  * Low-level DeepSeek API call using the OpenAI-compatible chat completions endpoint.
  *
- * Uses deepseek-v4-flash with thinking disabled — without this, the model may
+ * Uses deepseek-v4-flash with thinking disabled - without this, the model may
  * spend max_tokens on reasoning_content and return an empty content field.
+ *
+ * max_tokens is 4096 because the dictionary prompt below asks for one full
+ * entry (definitions + 2-3 examples + synonyms) per word or phrase found in
+ * the selection: a 1500 budget is exhausted by about 15 short entries, so
+ * any selection longer than a few words hits finish_reason "length" and
+ * gets cut off mid-JSON, which parseTranslationJson cannot recover from.
  *
  * @param apiBaseUrl - Base URL for the API (e.g. 'https://api.deepseek.com' for
  *   the extension, or '/api/deepseek' for the webapp which proxies via Vite/CloudFront)
- * @throws {TranslationError} with codes NETWORK, API_ERROR, INVALID_JSON, or EMPTY_RESPONSE
+ * @throws {TranslationError} with codes NETWORK, API_ERROR, INVALID_JSON, TRUNCATED, or EMPTY_RESPONSE
  */
 async function callApi(
   apiBaseUrl: string,
@@ -208,7 +217,7 @@ async function callApi(
           { role: 'user', content: userPrompt },
         ],
         temperature: 0.3,
-        max_tokens: 1500,
+        max_tokens: 4096,
         thinking: { type: 'disabled' },
       }),
       signal,
@@ -239,6 +248,10 @@ async function callApi(
     data = await response.json();
   } catch {
     throw new TranslationError('INVALID_JSON', 'Translation API returned non-JSON response');
+  }
+
+  if (data.choices?.[0]?.finish_reason === 'length') {
+    throw new TranslationError('TRUNCATED', 'Translation response was truncated at max_tokens');
   }
 
   let content = data.choices?.[0]?.message?.content;
