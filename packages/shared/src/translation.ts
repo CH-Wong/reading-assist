@@ -179,8 +179,14 @@ function isValidResult(obj: any): obj is TranslationResult {
 /**
  * Low-level DeepSeek API call using the OpenAI-compatible chat completions endpoint.
  *
- * Uses deepseek-flash with thinking disabled — without this, the model may
+ * Uses deepseek-v4-flash with thinking disabled - without this, the model may
  * spend max_tokens on reasoning_content and return an empty content field.
+ *
+ * max_tokens is 4096 because the dictionary prompt below asks for one full
+ * entry (definitions + 2-3 examples + synonyms) per word or phrase found in
+ * the selection: a 1500 budget is exhausted by about 15 short entries, so
+ * any selection longer than a few words hits finish_reason "length" and
+ * gets cut off mid-JSON, which parseTranslationJson cannot recover from.
  *
  * @param apiBaseUrl - Base URL for the API (e.g. 'https://api.deepseek.com' for
  *   the extension, or '/api/deepseek' for the webapp which proxies via Vite/CloudFront)
@@ -195,20 +201,20 @@ async function callApi(
 ): Promise<string> {
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl}/chat/completions`, {
+    response = await fetch(`${apiBaseUrl}/v1/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: 'deepseek-flash',
+        model: 'deepseek-v4-flash',
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
         temperature: 0.3,
-        max_tokens: 1500,
+        max_tokens: 4096,
         thinking: { type: 'disabled' },
       }),
       signal,

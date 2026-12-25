@@ -29,22 +29,37 @@ describe('fetchTranslation / DeepSeek request shape', () => {
     vi.unstubAllGlobals();
   });
 
-  it('calls the current DeepSeek chat completions endpoint (no /v1 prefix)', async () => {
+  it('calls the DeepSeek chat completions endpoint at /v1/chat/completions', async () => {
     await fetchTranslation('https://api.deepseek.com', 'sk-test', '你好', 'zh-CN', 'en');
 
     const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
     const [url] = fetchMock.mock.calls[0];
-    expect(url).toBe('https://api.deepseek.com/chat/completions');
+    expect(url).toBe('https://api.deepseek.com/v1/chat/completions');
   });
 
-  it('sends the current flash model id, not the retired deepseek-v4-flash alias', async () => {
+  it('sends the deepseek-v4-flash model id with thinking disabled', async () => {
     await fetchTranslation('https://api.deepseek.com', 'sk-test', '你好', 'zh-CN', 'en');
 
     const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
     const [, init] = fetchMock.mock.calls[0];
     const body = JSON.parse(init.body as string);
-    expect(body.model).toBe('deepseek-flash');
+    expect(body.model).toBe('deepseek-v4-flash');
     expect(body.thinking).toEqual({ type: 'disabled' });
+  });
+
+  it('requests enough max_tokens headroom that a multi-entry dictionary response is not truncated', async () => {
+    // Regression guard: the dictionary prompt returns one full entry (definitions +
+    // examples + synonyms) per word/phrase found, which exhausts a 1500-token
+    // budget after about 15 short entries and truncates mid-JSON on any
+    // realistic sentence-length selection (finish_reason "length"). Verified
+    // live against the real DeepSeek API: a 222-character passage truncated
+    // at max_tokens: 1500 and completed cleanly at max_tokens: 4096.
+    await fetchTranslation('https://api.deepseek.com', 'sk-test', '你好', 'zh-CN', 'en');
+
+    const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
+    const [, init] = fetchMock.mock.calls[0];
+    const body = JSON.parse(init.body as string);
+    expect(body.max_tokens).toBeGreaterThanOrEqual(4096);
   });
 
   it('parses the result from choices[0].message.content', async () => {
